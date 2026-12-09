@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LongTail Backtester — Solana DEX strategy backtester without survivorship bias</title>
+<meta name="description" content="Backtest trading strategies on real Solana DEX pool history from CoinGecko API — including pools that have since died. Fees and slippage shown next to every result.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">LONGTAIL</span>
+    <span class="tag">Solana DEX Backtester · no survivorship bias</span>
+  </div>
+  <div class="mode" id="modeBadge">MODE: NO DATA — enter a CoinGecko API key</div>
+</header>
+
+<main class="layout">
+  <!-- ============ LEFT: DATA + STRATEGY ============ -->
+  <section class="col">
+    <div class="card">
+      <h2>1 · Data source</h2>
+      <p class="hint">Your key is stored only in this browser's localStorage and is sent only to
+        <code>api.coingecko.com</code> / <code>pro-api.coingecko.com</code>. It is never sent anywhere else.
+        No key? Load the clearly-labelled synthetic demo below to test the engine — it is <b>not</b> real market data.</p>
+      <label class="lbl">CoinGecko API key <span class="muted">(Analyst / Pro / Demo)</span></label>
+      <div class="row">
+        <input id="apiKey" type="password" placeholder="CG-..." autocomplete="off" spellcheck="false">
+        <button id="saveKey" class="btn">Save key</button>
+        <button id="clearKey" class="btn ghost">Clear</button>
+      </div>
+      <label class="lbl">Plan / base URL</label>
+      <div class="row">
+        <select id="apiBase">
+          <option value="https://pro-api.coingecko.com/api/v3">Pro / Analyst — pro-api.coingecko.com</option>
+          <option value="https://api.coingecko.com/api/v3">Demo — api.coingecko.com</option>
+        </select>
+        <span id="keyStatus" class="muted">No key saved.</span>
+      </div>
+      <div class="row wrap">
+        <button id="loadDemo" class="btn amber">Load synthetic demo candles (labelled, not real data)</button>
+        <button id="loadSnapshot" class="btn ghost">Load repo snapshot (data/snapshots.json)</button>
+      </div>
+      <p id="dataNote" class="note">No candles loaded yet. Enter an API key and search a pool, or load the snapshot / synthetic demo.</p>
+    </div>
+
+    <div class="card">
+      <h2>2 · Pick a Solana pool</h2>
+      <label class="lbl">Search pools / tokens (CoinGecko onchain search, network=solana)</label>
+      <div class="row">
+        <input id="poolQuery" type="text" placeholder="e.g. SOL/USDC, BONK, RAY…" spellcheck="false">
+        <button id="searchPools" class="btn">Search</button>
+      </div>
+      <div id="searchResults" class="results"></div>
+      <label class="lbl">Curated starting points <span class="muted">(resolved live via search — no pool addresses hardcoded)</span></label>
+      <div class="chips" id="curatedChips"></div>
+      <div id="poolCard" class="poolcard hidden">
+        <div class="poolhead"><b id="poolName">—</b><span id="poolStatus" class="badge">—</span></div>
+        <div class="poolgrid">
+          <div><span>DEX</span><b id="poolDex">—</b></div>
+          <div><span>Price (USD)</span><b id="poolPrice">—</b></div>
+          <div><span>Volume 24h</span><b id="poolVol">—</b></div>
+          <div><span>Liquidity</span><b id="poolLiq">—</b></div>
+          <div><span>Pool address</span><b id="poolAddr" class="mono">—</b></div>
+          <div><span>Source</span><b>Data by CoinGecko API</b></div>
+        </div>
+      </div>
+      <label class="lbl">OHLCV timeframe</label>
+      <div class="row">
+        <select id="timeframe">
+          <option value="day">Daily (up to ~1000 candles)</option>
+          <option value="hour">Hourly</option>
+          <option value="minute">Minute</option>
+        </select>
+        <select id="candleLimit">
+          <option value="365">365 candles</option>
+          <option value="180">180 candles</option>
+          <option value="90">90 candles</option>
+          <option value="1000">1000 candles</option>
+        </select>
+        <button id="fetchOhlcv" class="btn">Fetch OHLCV</button>
+      </div>
+      <p class="hint">Dead pools stay in CoinGecko history — that is the point. A pool with $0 volume 24h is
+        shown as DEAD, and its history is still backtestable. Survivorship bias happens when you only
+        ever test the pools that survived.</p>
+    </div>
+
+    <div class="card">
+      <h2>3 · Strategy</h2>
+      <label class="lbl">Strategy</label>
+      <select id="strategy">
+        <option value="ma">MA crossover (fast crosses slow)</option>
+        <option value="rsi">RSI threshold (buy oversold, sell overbought)</option>
+        <option value="dip">Buy-the-dip (drop % from recent high)</option>
+        <option value="dca">DCA — fixed buy every N candles</option>
+      </select>
+      <div id="params" class="params"></div>
+      <div class="params">
+        <label>Initial capital (USD)<input id="capital" type="number" value="1000" min="1" step="10"></label>
+        <label>Fee per trade (%)<input id="feePct" type="number" value="0.25" min="0" step="0.05" title="Raydium-style default 0.25%"></label>
+        <label>Slippage (bps)<input id="slippageBps" type="number" value="50" min="0" step="10" title="50 bps = 0.50%"></label>
+        <label>Position size (% of equity)<input id="posPct" type="number" value="100" min="1" max="100" step="5"></label>
+      </div>
+      <button id="runBtn" class="btn big">Run backtest</button>
+      <button id="saveJournal" class="btn ghost">Save result to paper-trade journal</button>
+      <p class="hint">Fees and slippage are charged on every trade and shown next to every result.
+        Nothing here is financial advice. Past (simulated) performance does not predict future returns.</p>
+    </div>
+  </section>
+
+  <!-- ============ RIGHT: RESULTS ============ -->
+  <section class="col">
+    <div class="card">
+      <h2>Results <span id="resultLabel" class="muted"></span></h2>
+      <div id="emptyResults" class="empty">No backtest yet. Load candles, pick a strategy, hit <b>Run backtest</b>.</div>
+      <div id="metrics" class="metrics hidden"></div>
+      <div class="costline hidden" id="costLine"></div>
+    </div>
+
+    <div class="card">
+      <h2>Price + signals <span class="muted">· Data by CoinGecko API</span></h2>
+      <canvas id="priceChart" width="860" height="300"></canvas>
+      <div class="legend"><span class="lg price">— price</span><span class="lg ma">— MA</span>
+        <span class="lg buy">▲ buy</span><span class="lg sell">▼ sell</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Equity curve vs buy-and-hold</h2>
+      <canvas id="equityChart" width="860" height="260"></canvas>
+      <div class="legend"><span class="lg strat">— strategy</span><span class="lg bh">— buy &amp; hold</span></div>
+    </div>
+
+    <div class="card risk">
+      <h2>Risk panel</h2>
+      <div id="riskPanel" class="empty">Run a backtest to see drawdown, volatility, worst trade and data warnings.</div>
+    </div>
+
+    <div class="card">
+      <h2>Trades</h2>
+      <div class="tablewrap"><table id="tradesTable">
+        <thead><tr><th>#</th><th>Date</th><th>Side</th><th>Price</th><th>Qty</th><th>Fee</th><th>Slippage</th><th>Signal</th></tr></thead>
+        <tbody><tr><td colspan="8" class="muted">No trades yet.</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>Solana wallet</h2>
+      <div class="row wrap">
+        <button id="connectWallet" class="btn">Connect Phantom / Solflare</button>
+        <span id="walletAddr" class="mono muted">Not connected.</span>
+      </div>
+      <div class="row wrap">
+        <span id="solBalance" class="muted">SOL balance: — (via public RPC api.mainnet-beta.solana.com)</span>
+        <button id="analyzeWallet" class="btn ghost">Analyze my wallet (CoinGecko PnL + balances)</button>
+      </div>
+      <div id="walletAnalysis" class="empty">Wallet PnL needs a CoinGecko API key (Analyst+ endpoints:
+        <code>/onchain/wallets/{address}/pnl</code>, <code>/balances</code>, <code>/onchain/networks/solana/wallets/{address}/trades</code>).</div>
+      <h3>Paper-trade journal <span class="muted">(localStorage, keyed by wallet address)</span></h3>
+      <div id="journal" class="empty">No journal entries yet. Connect a wallet (or use the anonymous journal) and save a backtest result.</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Data by CoinGecko API · Solana onchain data via CoinGecko onchain endpoints (network=solana) ·
+     Built 9–15 Dec 2026 for the CoinGecko × Superteam “Long Tail” hackathon · MIT License ·
+     <a href="https://github.com/bangfadli121-arch/longtail-solana-backtester">github.com/bangfadli121-arch/longtail-solana-backtester</a></p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
