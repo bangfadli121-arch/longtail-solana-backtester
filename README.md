@@ -23,7 +23,7 @@ backtester without survivorship bias*). Submit deadline 16 Dec 2026, 06:59 WIB.
 
 ![Solana wallet panel and paper-trade journal](docs/screenshots/04-wallet-journal.png)
 
-Demo video (40 s, no audio, headless-Chromium screen recording): [`docs/demo.mp4`](docs/demo.mp4)
+Demo video (40 s, no audio, headless-Chromium screen recording): [YouTube](https://youtu.be/C2irBajJJIo) · [`docs/demo.mp4`](docs/demo.mp4)
 
 ## Run it
 
